@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>STARF2GHT · MUSIC EDITOR</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:    #07070f;
+  --bg1:   #0c0c18;
+  --bg2:   #111120;
+  --bg3:   #181828;
+  --line:  #1e1e35;
+  --line2: #252545;
+  --green: #00ff88;
+  --pink:  #ff1166;
+  --yellow:#ffcc00;
+  --blue:  #33aaff;
+  --purple:#bb44ff;
+  --orange:#ff7722;
+  --text:  #c0ffd8;
+  --dim:   #3a5548;
+  --dim2:  #556677;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+             font-family: 'Share Tech Mono', monospace; font-size: 12px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg1); }
+::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+
+/* ── TOP BAR ─────────────────────────────── */
+#bar {
+  height: 46px; display: flex; align-items: center; gap: 12px;
+  padding: 0 14px; background: var(--bg1); border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+#logo { font-family:'Orbitron',monospace; font-size:13px; font-weight:900;
+        color:var(--green); text-shadow:0 0 12px var(--green); letter-spacing:.18em; white-space:nowrap; }
+#logo b { color:var(--pink); text-shadow:0 0 12px var(--pink); }
+.vsep { width:1px; height:22px; background:var(--line2); flex-shrink:0; }
+
+.btn {
+  height:28px; padding:0 12px; border:1px solid var(--line2); background:transparent;
+  color:var(--dim2); font-family:'Share Tech Mono',monospace; font-size:11px;
+  cursor:pointer; transition:.12s; letter-spacing:.04em; white-space:nowrap;
+}
+.btn:hover { border-color:var(--green); color:var(--green); box-shadow:0 0 8px rgba(0,255,136,.2); }
+.btn.on  { border-color:var(--green); color:var(--green); background:rgba(0,255,136,.09); }
+.btn.red { color:var(--pink); border-color:#441122; }
+.btn.red:hover { border-color:var(--pink); background:rgba(255,17,102,.1); }
+.btn.gold { color:var(--yellow); border-color:#443300; }
+.btn.gold:hover { border-color:var(--yellow); background:rgba(255,204,0,.08); }
+
+.lbl { font-size:10px; color:var(--dim); letter-spacing:.08em; }
+#bpm { width:46px; height:28px; background:var(--bg2); border:1px solid var(--line2);
+       color:var(--yellow); font-family:'Share Tech Mono',monospace; font-size:13px; text-align:center; }
+#bpm:focus { outline:none; border-color:var(--yellow); }
+#volr { accent-color:var(--green); width:72px; cursor:pointer; }
+#title-in { flex:1; min-width:80px; height:28px; background:transparent; border:none;
+             border-bottom:1px solid var(--line2); color:var(--text);
+             font-family:'Orbitron',monospace; font-size:10px; letter-spacing:.1em; padding:0 6px; }
+#title-in:focus { outline:none; border-bottom-color:var(--green); }
+
+/* ── MAIN LAYOUT ─────────────────────────── */
+#app { display:flex; flex-direction:column; height:calc(100vh - 46px); }
+
+/* ── TRACK AREA ──────────────────────────── */
+#tracks-wrap { flex:1; overflow:hidden; display:flex; flex-direction:column; }
+
+/* single track row */
+.track {
+  display:flex; border-bottom:1px solid var(--line);
+  flex-shrink:0; position:relative;
+}
+.track-label {
+  width:120px; flex-shrink:0; display:flex; flex-direction:column;
+  justify-content:center; padding:0 10px; gap:4px;
+  background:var(--bg1); border-right:1px solid var(--line2); z-index:2;
+}
+.track-label .tname { font-size:11px; letter-spacing:.08em; }
+.track-label .tbtns { display:flex; gap:4px; }
+.track-label .tbtn2 {
+  font-size:9px; padding:1px 5px; border:1px solid var(--line2); background:none;
+  color:var(--dim2); cursor:pointer; font-family:'Share Tech Mono',monospace; transition:.1s;
+}
+.track-label .tbtn2:hover { border-color:var(--green); color:var(--green); }
+.track-label .tbtn2.muted { border-color:var(--pink); color:var(--pink); }
+
+/* piano-key gutter */
+.key-gutter {
+  width:36px; flex-shrink:0; overflow:hidden;
+  background:var(--bg2); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; align-items:stretch;
+}
+.key {
+  flex-shrink:0; display:flex; align-items:center; justify-content:flex-end;
+  padding-right:3px; font-size:7px; cursor:pointer; user-select:none;
+  border-bottom:1px solid var(--line); position:relative;
+}
+.key.white { background:#1a1a2e; color:var(--dim2); }
+.key.black { background:#0d0d18; color:#334; }
+.key.white:hover { background:#252540; color:var(--green); }
+.key:active { background:rgba(0,255,136,.2)!important; }
+
+/* roll canvas wrapper */
+.roll-wrap {
+  flex:1; overflow-x:auto; overflow-y:hidden; position:relative;
+}
+canvas.roll { display:block; cursor:crosshair; }
+
+/* ── DRUM TRACK ──────────────────────────── */
+#drum-track {
+  border-top:2px solid var(--line2); flex-shrink:0;
+  display:flex;
+}
+/* Fixed left panel: matches 120px track-label + 36px key-gutter = 156px */
+#drum-left {
+  width:156px; flex-shrink:0; background:var(--bg1); border-right:1px solid var(--line2);
+  display:flex; flex-direction:column;
+}
+#drum-left-title {
+  height:0; /* no title row, labels fill it */
+}
+.drum-row-lbl {
+  height:24px; display:flex; align-items:center;
+  padding:0 8px; border-bottom:1px solid var(--line);
+  font-size:9px; letter-spacing:.06em; color:var(--dim2);
+  white-space:nowrap; overflow:hidden;
+}
+#drum-grid-wrap { flex:1; overflow-x:auto; overflow-y:hidden; }
+#drum-grid-inner { display:flex; flex-direction:column; }
+.drum-row { display:flex; align-items:center; height:24px; border-bottom:1px solid var(--line); }
+.dcell {
+  width:24px; flex-shrink:0; height:100%; border-right:1px solid var(--line);
+  background:var(--bg2); cursor:pointer; transition:.07s; position:relative;
+}
+.dcell:nth-child(4n+1) { background:var(--bg3); }
+.dcell.on { box-shadow:inset 0 0 8px currentColor; }
+.dcell.ph-cell { background:rgba(255,204,0,.15)!important; }
+
+/* ── SCROLLSYNC ──────────────────────────── */
+/* handled via JS */
+
+/* ── TRANSPORT STATUS ─────────────────────── */
+#status {
+  height:20px; background:var(--bg1); border-top:1px solid var(--line);
+  display:flex; align-items:center; padding:0 12px; gap:16px;
+  font-size:10px; color:var(--dim); flex-shrink:0;
+}
+#status span { color:var(--text); }
+#phinfo { color:var(--green); }
+
+/* ── MODAL (export) ──────────────────────── */
+#modal-bg {
+  display:none; position:fixed; inset:0; background:rgba(0,0,0,.75);
+  z-index:100; align-items:center; justify-content:center;
+}
+#modal-bg.open { display:flex; }
+#modal {
+  background:var(--bg2); border:1px solid var(--line2);
+  width:min(820px,96vw); max-height:88vh; display:flex; flex-direction:column;
+}
+#modal-head {
+  display:flex; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line);
+  gap:10px; flex-shrink:0;
+}
+#modal-head h2 { font-family:'Orbitron',monospace; font-size:11px; letter-spacing:.15em; color:var(--green); flex:1; }
+#modal-body { flex:1; overflow:auto; padding:14px; }
+pre#exp-code {
+  background:var(--bg1); border:1px solid var(--line); color:#99aabb;
+  font-family:'Share Tech Mono',monospace; font-size:10px; padding:12px;
+  overflow:auto; white-space:pre; tab-size:2; line-height:1.55;
+  max-height:calc(88vh - 120px);
+}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="bar">
+  <div id="logo">STARF<b>2</b>GHT <span style="color:var(--purple);font-family:'Share Tech Mono',monospace;font-size:10px">MUSIC ED</span></div>
+  <div class="vsep"></div>
+  <button class="btn" id="btnPlay" onclick="tPlay()">▶ PLAY</button>
+  <button class="btn red" onclick="tStop()">■ STOP</button>
+  <span class="lbl">BPM</span>
+  <input id="bpm" type="number" value="130" min="40" max="300">
+  <span class="lbl">VOL</span>
+  <input id="volr" type="range" min="0" max="1" step=".05" value=".75" oninput="setVol(+this.value)">
+  <div class="vsep"></div>
+  <span class="lbl">BARS</span>
+  <button class="btn" onclick="changeBars(-4)" style="padding:0 8px">−4</button>
+  <button class="btn" onclick="changeBars(4)"  style="padding:0 8px">+4</button>
+  <div class="vsep"></div>
+  <input id="title-in" type="text" value="My Chiptune" placeholder="Song title…">
+  <button class="btn gold" onclick="openExport()">EXPORT JS ↓</button>
+  <button class="btn" onclick="openImport()">IMPORT JS ↑</button>
+</div>
+
+<div id="app">
+  <div id="tracks-wrap" id="tracks-wrap"></div>
+
+  <!-- DRUM TRACK -->
+  <div id="drum-track">
+    <div id="drum-left" id="drum-left"></div>
+    <div id="drum-grid-wrap">
+      <div id="drum-grid-inner"></div>
+    </div>
+  </div>
+
+  <div id="status">
+    <div>TRACKS: <span id="st-tracks">0</span></div>
+    <div>BARS: <span id="st-bars">8</span></div>
+    <div style="color:var(--dim)">L-CLICK: normal &nbsp;·&nbsp; R-CLICK: <span style="color:var(--dim2)">soft ~sine</span> &nbsp;·&nbsp; CLICK NOTE: delete</div>
+    <div id="phinfo"></div>
+  </div>
+</div>
+
+<!-- EXPORT MODAL -->
+<div id="modal-bg" onclick="if(event.target===this)closeModal()">
+  <div id="modal">
+    <div id="modal-head">
+      <h2>EXPORT — music_N.js</h2>
+      <button class="btn" onclick="buildExport()">↺ REGEN</button>
+      <button class="btn gold" onclick="copyExp()">COPY</button>
+      <button class="btn" onclick="dlExp()">↓ DOWNLOAD</button>
+      <button class="btn red" onclick="closeModal()">✕</button>
+    </div>
+    <div id="modal-body"><pre id="exp-code">// click REGEN</pre></div>
+  </div>
+</div>
+
+<!-- IMPORT MODAL -->
+<div id="import-bg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:101;align-items:center;justify-content:center;" onclick="if(event.target===this)closeImport()">
+  <div style="background:var(--bg2);border:1px solid var(--line2);width:min(700px,96vw);max-height:85vh;display:flex;flex-direction:column;">
+    <div style="display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);gap:10px;flex-shrink:0">
+      <h2 style="font-family:'Orbitron',monospace;font-size:11px;letter-spacing:.15em;color:var(--green);flex:1">IMPORT — paste music_N.js</h2>
+      <button class="btn" onclick="doImport()">↑ LOAD</button>
+      <button class="btn red" onclick="closeImport()">✕</button>
+    </div>
+    <div style="padding:12px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px">
+      <div style="font-size:10px;color:var(--dim2);line-height:1.6">
+        Paste the contents of a <b style="color:var(--text)">music_N.js</b> file exported from this editor.
+        Drums, notes, BPM and bar count will be restored. Soft notes are preserved if present.
+      </div>
+      <textarea id="import-txt" spellcheck="false" style="flex:1;min-height:320px;background:var(--bg1);border:1px solid var(--line2);color:#9ab;font-family:'Share Tech Mono',monospace;font-size:10px;padding:10px;resize:vertical;tab-size:2;line-height:1.5;" placeholder="Paste music_N.js here…"></textarea>
+      <div id="import-err" style="font-size:10px;color:var(--pink);display:none"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════
+   NOTE / FREQUENCY TABLES
+══════════════════════════════════════════════════ */
+const NOTE_NAMES = [
+  'C','Db','D','Eb','E','F','Fs','G','Ab','A','Bb','B'
+];
+// Build full note table C1–C7
+const NOTES = {}; // name → freq
+const MIDI2FREQ = {}; // midi → freq
+const FREQ2NAME = {};
+for (let midi = 24; midi <= 96; midi++) {
+  const oct = Math.floor(midi/12) - 1;
+  const pc  = midi % 12;
+  const name = NOTE_NAMES[pc] + oct;
+  const freq = 440 * Math.pow(2, (midi - 69) / 12);
+  NOTES[name] = freq;
+  MIDI2FREQ[midi] = freq;
+  FREQ2NAME[freq.toFixed(2)] = name;
+}
+
+// All chromatic pitches from C6 down to C2, for piano roll rows
+const ALL_PITCHES = []; // [{name, midi, freq, isBlack}]
+for (let midi = 84; midi >= 36; midi--) {
+  const pc = midi % 12;
+  const oct = Math.floor(midi/12) - 1;
+  const name = NOTE_NAMES[pc] + oct;
+  const freq = MIDI2FREQ[midi];
+  const isBlack = [1,3,6,8,10].includes(pc);
+  ALL_PITCHES.push({name, midi, freq, isBlack});
+}
+const PITCH_COUNT = ALL_PITCHES.length; // 49 rows
+
+// Name lookup
+function midiToName(m) {
+  const pc=m%12, oct=Math.floor(m/12)-1;
+  return NOTE_NAMES[pc]+oct;
+}
+function nameToMidi(n) {
+  for(let m=36;m<=84;m++) if(midiToName(m)===n) return m;
+  return 60;
+}
+
+/* ══════════════════════════════════════════════════
+   DRUM DEFINITIONS
+══════════════════════════════════════════════════ */
+const DRUM_ROWS = [
+  {name:'KICK',  color:'#ff3300'},
+  {name:'SNARE', color:'#ff1166'},
+  {name:'RIM',   color:'#ff6644'},
+  {name:'HH',    color:'#00ff88'},
+  {name:'OPEN',  color:'#33aaff'},
+  {name:'CLAP',  color:'#ffcc00'},
+];
+
+/* ══════════════════════════════════════════════════
+   SONG STATE
+══════════════════════════════════════════════════ */
+let BARS = 8;
+const STEPS_PER_BAR = 16; // 16th notes
+
+// Melody tracks
+const TRACKS = [
+  {name:'BASS',   color:'#33aaff', notes:[], muted:false},
+  {name:'LEAD',   color:'#00ff88', notes:[], muted:false},
+  {name:'ARP',    color:'#bb44ff', notes:[], muted:false},
+];
+// Each note: {midi, start (bars), dur (bars), vol, soft}
+// soft=false → full instrument voice; soft=true → quiet sine only (right-click to place)
+
+// Drum state: rows × steps
+let DRUM = DRUM_ROWS.map(() => Array(BARS * STEPS_PER_BAR).fill(0));
+
+/* ══════════════════════════════════════════════════
+   LAYOUT CONSTANTS
+══════════════════════════════════════════════════ */
+const ROW_H     = 12;   // px per pitch row
+const CELL_W    = 24;   // px per 16th note (1 step)
+const BEAT_W    = CELL_W * 4; // px per beat
+const BAR_W     = CELL_W * STEPS_PER_BAR; // px per bar
+const TRACK_H   = PITCH_COUNT * ROW_H;
+const KEY_W     = 36;
+const LABEL_W   = 120;
+const DRUM_ROW_H = 24;
+
+/* ══════════════════════════════════════════════════
+   BUILD TRACKS UI
+══════════════════════════════════════════════════ */
+const tracksWrap = document.getElementById('tracks-wrap');
+
+function totalWidth() { return BARS * BAR_W; }
+
+function buildTrackUI() {
+  tracksWrap.innerHTML = '';
+  TRACKS.forEach((tr, ti) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'track';
+    wrap.style.height = TRACK_H + 'px';
+
+    // label
+    const lbl = document.createElement('div');
+    lbl.className = 'track-label';
+    lbl.style.height = TRACK_H + 'px';
+    lbl.innerHTML = `
+      <span class="tname" style="color:${tr.color}">${tr.name}</span>
+      <div class="tbtns">
+        <button class="tbtn2${tr.muted?' muted':''}" onclick="toggleMute(${ti})">${tr.muted?'UNMUTE':'MUTE'}</button>
+        <button class="tbtn2" onclick="clearTrack(${ti})">CLR</button>
+      </div>`;
+    wrap.appendChild(lbl);
+
+    // piano keys
+    const kg = document.createElement('div');
+    kg.className = 'key-gutter';
+    kg.style.height = TRACK_H + 'px';
+    kg.style.width = KEY_W + 'px';
+    ALL_PITCHES.forEach((p, pi) => {
+      const k = document.createElement('div');
+      k.className = 'key ' + (p.isBlack ? 'black' : 'white');
+      k.style.height = ROW_H + 'px';
+      k.style.minHeight = ROW_H + 'px';
+      // only show C notes label
+      if (p.name.startsWith('C')) k.textContent = p.name;
+      k.title = p.name;
+      k.addEventListener('mousedown', () => previewNote(p.freq));
+      wrap.appendChild(kg);
+    });
+    wrap.appendChild(kg);
+
+    // canvas roll
+    const rw = document.createElement('div');
+    rw.className = 'roll-wrap';
+    rw.style.height = TRACK_H + 'px';
+    rw.id = `rw-${ti}`;
+
+    const cv = document.createElement('canvas');
+    cv.className = 'roll';
+    cv.id = `cv-${ti}`;
+    cv.width  = totalWidth();
+    cv.height = TRACK_H;
+    cv.dataset.track = ti;
+    bindRollEvents(cv, ti);
+    rw.appendChild(cv);
+    wrap.appendChild(rw);
+    tracksWrap.appendChild(wrap);
+  });
+
+  // sync horizontal scroll between all roll-wraps
+  const rollWraps = document.querySelectorAll('.roll-wrap');
+  rollWraps.forEach(rw => {
+    rw.addEventListener('scroll', () => {
+      rollWraps.forEach(o => { if(o!==rw) o.scrollLeft = rw.scrollLeft; });
+      syncDrumScroll(rw.scrollLeft);
+    });
+  });
+
+  document.getElementById('st-tracks').textContent = TRACKS.length;
+  renderAllRolls();
+  buildDrumUI();
+}
+
+/* ══════════════════════════════════════════════════
+   ROLL DRAWING
+══════════════════════════════════════════════════ */
+const COLORS_LIGHT = {
+  '#33aaff': '#66ccff',
+  '#00ff88': '#44ffaa',
+  '#bb44ff': '#dd88ff',
+};
+
+function renderRoll(ti) {
+  const cv = document.getElementById(`cv-${ti}`);
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const tr = TRACKS[ti];
+
+  ctx.clearRect(0, 0, W, H);
+
+  // background grid
+  for (let pi = 0; pi < PITCH_COUNT; pi++) {
+    const y = pi * ROW_H;
+    const p = ALL_PITCHES[pi];
+    ctx.fillStyle = p.isBlack ? '#0d0d18' : '#111120';
+    ctx.fillRect(0, y, W, ROW_H);
+    // C line accent
+    if (p.name.startsWith('C')) {
+      ctx.fillStyle = 'rgba(0,255,136,.04)';
+      ctx.fillRect(0, y, W, ROW_H);
+    }
+  }
+
+  // vertical grid lines
+  for (let step = 0; step <= BARS * STEPS_PER_BAR; step++) {
+    const x = step * CELL_W;
+    const isBeat = step % 4 === 0;
+    const isBar  = step % STEPS_PER_BAR === 0;
+    ctx.strokeStyle = isBar ? '#252545' : isBeat ? '#1a1a30' : '#141420';
+    ctx.lineWidth = isBar ? 1.5 : 1;
+    ctx.beginPath(); ctx.moveTo(x+.5, 0); ctx.lineTo(x+.5, H); ctx.stroke();
+  }
+
+  // horizontal row separators
+  for (let pi = 0; pi <= PITCH_COUNT; pi++) {
+    const y = pi * ROW_H;
+    ctx.strokeStyle = '#141420';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, y+.5); ctx.lineTo(W, y+.5); ctx.stroke();
+  }
+
+  // notes
+  tr.notes.forEach(note => {
+    const pi = ALL_PITCHES.findIndex(p => p.midi === note.midi);
+    if (pi < 0) return;
+    const x  = note.start * BAR_W;
+    const y  = pi * ROW_H + 1;
+    const nw = Math.max(CELL_W - 2, note.dur * BAR_W - 2);
+    const nh = ROW_H - 2;
+    const col = tr.color;
+    const isSoft = !!note.soft;
+
+    if (tr.muted) {
+      ctx.fillStyle = '#334';
+      ctx.globalAlpha = 0.3;
+      ctx.fillRect(x + 1, y, nw, nh);
+      ctx.globalAlpha = 1;
+    } else if (isSoft) {
+      // soft note: outline only + faint fill, desaturated
+      ctx.globalAlpha = 0.22 + note.vol * 0.25;
+      ctx.fillStyle = col;
+      ctx.fillRect(x + 1, y, nw, nh);
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.strokeRect(x + 1.5, y + 0.5, nw - 1, nh - 1);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.45 + note.vol * 0.45;
+      ctx.fillRect(x + 1, y, nw, nh);
+      ctx.globalAlpha = 1;
+      // bright top edge
+      ctx.fillStyle = COLORS_LIGHT[col] || '#fff';
+      ctx.globalAlpha = 0.6;
+      ctx.fillRect(x + 1, y, nw, 2);
+      ctx.globalAlpha = 1;
+    }
+
+    // note name if wide enough
+    if (nw > 16) {
+      ctx.fillStyle = isSoft ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.7)';
+      ctx.font = '8px Share Tech Mono, monospace';
+      ctx.fillText(midiToName(note.midi) + (isSoft ? ' ~' : ''), x + 3, y + ROW_H - 3);
+    }
+  });
+
+  // playhead
+  if (isPlaying) {
+    const phx = playPos * BAR_W;
+    ctx.strokeStyle = 'rgba(255,204,0,.85)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(phx, 0); ctx.lineTo(phx, H); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function renderAllRolls() {
+  TRACKS.forEach((_, ti) => renderRoll(ti));
+}
+
+/* ══════════════════════════════════════════════════
+   ROLL INTERACTION
+   Left-click  → normal note (full instrument voice)
+   Right-click → soft note  (quiet sine only), shown dashed
+   Click existing note → delete it
+══════════════════════════════════════════════════ */
+let drawing = null; // {ti, note} while mouse held
+
+function bindRollEvents(cv, ti) {
+  function onDown(e) {
+    if (e.button !== 0 && e.button !== 2) return;
+    e.preventDefault();
+    const {midi, start} = hitTest(cv, ti, e);
+    const barX = e.offsetX / BAR_W;
+    // delete existing note under cursor regardless of which button
+    const existing = TRACKS[ti].notes.findIndex(n =>
+      n.midi === midi && barX >= n.start && barX < n.start + n.dur
+    );
+    if (existing >= 0) {
+      TRACKS[ti].notes.splice(existing, 1);
+      renderRoll(ti); return;
+    }
+    const soft = e.button === 2;
+    const snapped = Math.floor(start * STEPS_PER_BAR) / STEPS_PER_BAR;
+    const note = {midi, start: snapped, dur: 1/STEPS_PER_BAR, vol: soft ? 0.45 : 0.7, soft};
+    TRACKS[ti].notes.push(note);
+    drawing = {ti, note};
+    renderRoll(ti);
+  }
+
+  cv.addEventListener('mousedown', onDown);
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+
+  cv.addEventListener('mousemove', e => {
+    if (!drawing || drawing.ti !== ti) return;
+    const rawEnd = e.offsetX / BAR_W;
+    const snappedEnd = Math.ceil(rawEnd * STEPS_PER_BAR) / STEPS_PER_BAR;
+    const minDur = 1/STEPS_PER_BAR;
+    drawing.note.dur = Math.max(minDur, snappedEnd - drawing.note.start);
+    renderRoll(ti);
+  });
+
+  cv.addEventListener('mouseup', () => { drawing = null; });
+  cv.addEventListener('mouseleave', () => { drawing = null; });
+}
+
+function hitTest(cv, ti, e) {
+  const pi    = Math.floor(e.offsetY / ROW_H);
+  const midi  = ALL_PITCHES[Math.min(pi, PITCH_COUNT-1)].midi;
+  const start = e.offsetX / BAR_W;
+  return {midi, start, pi};
+}
+
+/* ══════════════════════════════════════════════════
+   DRUM GRID
+══════════════════════════════════════════════════ */
+function buildDrumUI() {
+  const inner = document.getElementById('drum-grid-inner');
+  const left  = document.getElementById('drum-left');
+  inner.innerHTML = '';
+  left.innerHTML  = '';
+  inner.style.width = (BARS * STEPS_PER_BAR * CELL_W) + 'px';
+
+  DRUM_ROWS.forEach((dr, ri) => {
+    // label in fixed left panel
+    const lbl = document.createElement('div');
+    lbl.className = 'drum-row-lbl';
+    lbl.textContent = dr.name;
+    lbl.style.color = dr.color;
+    left.appendChild(lbl);
+
+    // step cells in scrollable area (no row-label inside)
+    const row = document.createElement('div');
+    row.className = 'drum-row';
+
+    for (let s = 0; s < BARS * STEPS_PER_BAR; s++) {
+      const cell = document.createElement('div');
+      cell.className = 'dcell';
+      cell.id = `dc-${ri}-${s}`;
+      cell.style.color = dr.color;
+      if (DRUM[ri][s]) {
+        cell.classList.add('on');
+        cell.style.background = dr.color + '55';
+        cell.style.borderColor = dr.color;
+      }
+      const beat = Math.floor(s/4);
+      if (beat % 2 === 0 && !DRUM[ri][s]) cell.style.background = 'var(--bg3)';
+
+      cell.addEventListener('mousedown', e => {
+        e.preventDefault();
+        toggleDrum(ri, s);
+      });
+      row.appendChild(cell);
+    }
+    inner.appendChild(row);
+  });
+
+  // sync scroll
+  const dw = document.getElementById('drum-grid-wrap');
+  dw.addEventListener('scroll', () => {
+    document.querySelectorAll('.roll-wrap').forEach(rw => rw.scrollLeft = dw.scrollLeft);
+  });
+}
+
+function toggleDrum(ri, s) {
+  DRUM[ri][s] ^= 1;
+  const cell = document.getElementById(`dc-${ri}-${s}`);
+  if (!cell) return;
+  const dr = DRUM_ROWS[ri];
+  if (DRUM[ri][s]) {
+    cell.classList.add('on');
+    cell.style.background = dr.color + '55';
+    cell.style.borderColor = dr.color;
+  } else {
+    cell.classList.remove('on');
+    cell.style.background = '';
+    cell.style.borderColor = '';
+  }
+}
+
+function syncDrumScroll(x) {
+  document.getElementById('drum-grid-wrap').scrollLeft = x;
+}
+
+/* ══════════════════════════════════════════════════
+   TRACK CONTROLS
+══════════════════════════════════════════════════ */
+function toggleMute(ti) {
+  TRACKS[ti].muted = !TRACKS[ti].muted;
+  buildTrackUI();
+}
+function clearTrack(ti) {
+  if (!confirm(`Clear all notes on ${TRACKS[ti].name}?`)) return;
+  TRACKS[ti].notes = [];
+  renderRoll(ti);
+}
+function changeBars(delta) {
+  const newBars = Math.max(4, Math.min(64, BARS + delta));
+  if (newBars === BARS) return;
+  BARS = newBars;
+  // extend/trim drum
+  const totalSteps = BARS * STEPS_PER_BAR;
+  DRUM = DRUM.map(row => {
+    const r = row.slice(0, totalSteps);
+    while (r.length < totalSteps) r.push(0);
+    return r;
+  });
+  // trim notes beyond new length
+  TRACKS.forEach(tr => { tr.notes = tr.notes.filter(n => n.start < BARS); });
+  document.getElementById('st-bars').textContent = BARS;
+  // rebuild canvases
+  buildTrackUI();
+}
+
+/* ══════════════════════════════════════════════════
+   AUDIO ENGINE
+══════════════════════════════════════════════════ */
+let actx=null, mg=null;
+let isPlaying=false, schedT=null;
+let playPos=0; // in bars (float)
+let lastTime=0; // audioCtx time when playPos was set
+let sNodes=[];
+const LAHEAD=0.15, SCHED_MS=25;
+
+function getCtx() {
+  if (!actx) {
+    actx = new (window.AudioContext||window.webkitAudioContext)();
+    mg = actx.createGain(); mg.gain.value = parseFloat(document.getElementById('volr').value);
+    const comp = actx.createDynamicsCompressor();
+    comp.threshold.value=-14; comp.knee.value=8; comp.ratio.value=4;
+    mg.connect(comp); comp.connect(actx.destination);
+  }
+  return actx;
+}
+function setVol(v) { if(mg) mg.gain.setTargetAtTime(v, actx.currentTime, .05); }
+function getBPM() { return parseInt(document.getElementById('bpm').value)||130; }
+function barDur() { return 60/getBPM()*4; } // seconds per bar
+function stepDur() { return barDur()/STEPS_PER_BAR; }
+
+// synth helpers
+function mkOsc(type,freq,vol,w,dur,det=0) {
+  if(!freq||!actx) return;
+  const o=actx.createOscillator(),g=actx.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq,w);
+  if(det) o.detune.setValueAtTime(det,w);
+  g.gain.setValueAtTime(0,w);
+  g.gain.linearRampToValueAtTime(vol,w+.005);
+  g.gain.setValueAtTime(vol*.7,w+Math.min(dur*.3,.08));
+  g.gain.linearRampToValueAtTime(0,w+dur*.9);
+  o.connect(g); g.connect(mg); o.start(w); o.stop(w+dur+.01);
+  sNodes.push(o,g);
+}
+function mkNoise(w,dur,vol,bp,fq) {
+  if(!actx) return;
+  const len=Math.ceil(actx.sampleRate*dur),buf=actx.createBuffer(1,len,actx.sampleRate);
+  const d=buf.getChannelData(0); for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+  const src=actx.createBufferSource(); src.buffer=buf;
+  const fl=actx.createBiquadFilter(); fl.type=bp?'bandpass':'highpass'; fl.frequency.value=fq; fl.Q.value=.7;
+  const g=actx.createGain(); g.gain.setValueAtTime(vol,w); g.gain.exponentialRampToValueAtTime(.0001,w+dur);
+  src.connect(fl); fl.connect(g); g.connect(mg); src.start(w); src.stop(w+dur+.01);
+  sNodes.push(src,fl,g);
+}
+function mkPluck(freq,vol,w) {
+  if(!freq||!actx) return;
+  const dur=.35+(440/freq)*.25;
+  const o=actx.createOscillator(),g=actx.createGain();
+  o.type='triangle'; o.frequency.setValueAtTime(freq,w);
+  g.gain.setValueAtTime(vol,w); g.gain.exponentialRampToValueAtTime(.0001,w+dur);
+  o.connect(g); g.connect(mg); o.start(w); o.stop(w+dur+.01);
+  sNodes.push(o,g);
+}
+function mkDist(freq,vol,w,dur) {
+  if(!freq||!actx) return;
+  const o=actx.createOscillator(),ws=actx.createWaveShaper(),g=actx.createGain(),fi=actx.createBiquadFilter();
+  const n=256,c=new Float32Array(n);
+  for(let i=0;i<n;i++){const x=(i*2)/n-1;c[i]=(Math.PI+200)*x/(Math.PI+200*Math.abs(x));}
+  ws.curve=c; fi.type='bandpass'; fi.frequency.value=freq*2.5; fi.Q.value=1.2;
+  o.type='sawtooth'; o.frequency.setValueAtTime(freq,w);
+  g.gain.setValueAtTime(0,w); g.gain.linearRampToValueAtTime(vol*.3,w+.008);
+  g.gain.setValueAtTime(vol*.2,w+dur*.6); g.gain.linearRampToValueAtTime(0,w+dur*.9);
+  o.connect(ws); ws.connect(fi); fi.connect(g); g.connect(mg);
+  o.start(w); o.stop(w+dur+.01); sNodes.push(o,ws,fi,g);
+}
+
+// drums
+function playDrum(row, w) {
+  switch(row) {
+    case 0: // kick
+      const ok=actx.createOscillator(),gk=actx.createGain();
+      ok.type='sine'; ok.frequency.setValueAtTime(160,w); ok.frequency.exponentialRampToValueAtTime(30,w+.1);
+      gk.gain.setValueAtTime(.9,w); gk.gain.exponentialRampToValueAtTime(.001,w+.22);
+      ok.connect(gk); gk.connect(mg); ok.start(w); ok.stop(w+.24);
+      mkNoise(w,.04,.25,true,100); sNodes.push(ok,gk); break;
+    case 1: // snare
+      mkNoise(w,.13,.48,false,1800);
+      const os=actx.createOscillator(),gs=actx.createGain();
+      os.type='triangle'; os.frequency.setValueAtTime(200,w); os.frequency.exponentialRampToValueAtTime(90,w+.07);
+      gs.gain.setValueAtTime(.28,w); gs.gain.exponentialRampToValueAtTime(.001,w+.07);
+      os.connect(gs); gs.connect(mg); os.start(w); os.stop(w+.08); sNodes.push(os,gs); break;
+    case 2: // rim
+      mkNoise(w,.03,.24,true,3200); break;
+    case 3: // hihat closed
+      mkNoise(w,.036,.11,true,9800); break;
+    case 4: // hihat open
+      mkNoise(w,.18,.18,true,7000); break;
+    case 5: // clap
+      mkNoise(w,.05,.32,false,1400);
+      mkNoise(w+.008,.04,.25,false,1600); break;
+  }
+}
+
+// track instrument by index
+function playMelody(ti, freq, vol, w, dur, soft) {
+  if (!freq) return;
+  if (soft) {
+    // soft variant: quiet sine only, regardless of track
+    mkOsc('sine', freq, vol * 0.15, w, dur * 0.88);
+    return;
+  }
+  if (ti === 0) { // bass: triangle + sub
+    mkOsc('triangle', freq, vol*.5, w, dur*.88);
+    mkOsc('sine', freq*.5, vol*.4, w, dur*.88);
+  } else if (ti === 1) { // lead: sine+square
+    mkOsc('sine',   freq,   vol*.22, w, dur*.88);
+    mkOsc('square', freq,   vol*.1,  w, dur*.75, -12);
+    mkOsc('sine',   freq*2, vol*.05, w, dur*.65, 7);
+  } else if (ti === 2) { // arp: pluck
+    mkPluck(freq, vol*.15, w);
+  } else {
+    mkOsc('sine', freq, vol*.2, w, dur*.88);
+  }
+}
+
+// note preview on key click
+function previewNote(freq) {
+  getCtx(); if(actx.state==='suspended') actx.resume();
+  const o=actx.createOscillator(),g=actx.createGain();
+  o.type='sine'; o.frequency.value=freq;
+  g.gain.setValueAtTime(.18,actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+.5);
+  o.connect(g); g.connect(mg); o.start(); o.stop(actx.currentTime+.52);
+}
+
+/* ══════════════════════════════════════════════════
+   SCHEDULER — lookahead pattern
+══════════════════════════════════════════════════ */
+let nextStepTime = 0;
+let nextStep = 0; // absolute step index
+
+function scheduleStep(step, when) {
+  const BD = barDur();
+  const SD = stepDur();
+  const barPos = step / STEPS_PER_BAR; // bar position of this step
+
+  // drums
+  DRUM_ROWS.forEach((_, ri) => {
+    if (DRUM[ri][step % (BARS*STEPS_PER_BAR)]) playDrum(ri, when);
+  });
+
+  // melody: fire notes that start at this step
+  TRACKS.forEach((tr, ti) => {
+    if (tr.muted) return;
+    tr.notes.forEach(note => {
+      const noteStep = Math.round(note.start * STEPS_PER_BAR) % (BARS * STEPS_PER_BAR);
+      if (noteStep === step % (BARS * STEPS_PER_BAR)) {
+        const dur = note.dur * BD;
+        playMelody(ti, MIDI2FREQ[note.midi], note.vol, when, dur, note.soft);
+      }
+    });
+  });
+}
+
+function sched() {
+  if (!isPlaying) return;
+  const now = actx.currentTime;
+  while (nextStepTime < now + LAHEAD) {
+    scheduleStep(nextStep, nextStepTime);
+    playPos = (nextStep % (BARS * STEPS_PER_BAR)) / STEPS_PER_BAR;
+    nextStep++;
+    nextStepTime += stepDur();
+  }
+  schedT = setTimeout(sched, SCHED_MS);
+}
+
+let animFrame = null;
+function animLoop() {
+  if (!isPlaying) return;
+  // calc current playPos from audio time
+  const elapsed = actx.currentTime - lastTime;
+  const curStep = (Math.floor(elapsed / stepDur()) + startStep) % (BARS * STEPS_PER_BAR);
+  playPos = curStep / STEPS_PER_BAR;
+  renderAllRolls();
+  updateDrumPH(curStep % (BARS * STEPS_PER_BAR));
+  document.getElementById('phinfo').textContent =
+    `▶ BAR ${Math.floor(playPos)+1}  BEAT ${Math.floor((playPos%1)*4)+1}`;
+  animFrame = requestAnimationFrame(animLoop);
+}
+let startStep = 0;
+
+function updateDrumPH(step) {
+  document.querySelectorAll('.dcell').forEach(c => c.classList.remove('ph-cell'));
+  DRUM_ROWS.forEach((_, ri) => {
+    const c = document.getElementById(`dc-${ri}-${step}`);
+    if (c) c.classList.add('ph-cell');
+  });
+}
+
+function tPlay() {
+  if (isPlaying) { tStop(); return; }
+  getCtx(); if(actx.state==='suspended') actx.resume();
+  isPlaying = true;
+  nextStepTime = actx.currentTime + .05;
+  nextStep = 0; startStep = 0; lastTime = actx.currentTime + .05;
+  document.getElementById('btnPlay').textContent = '⏸ PAUSE';
+  document.getElementById('btnPlay').classList.add('on');
+  sched();
+  animFrame = requestAnimationFrame(animLoop);
+}
+function tStop() {
+  isPlaying = false;
+  if (schedT) clearTimeout(schedT);
+  if (animFrame) cancelAnimationFrame(animFrame);
+  sNodes.forEach(n=>{try{n.disconnect()}catch(e){}});
+  sNodes=[];
+  playPos=0;
+  document.getElementById('btnPlay').textContent='▶ PLAY';
+  document.getElementById('btnPlay').classList.remove('on');
+  document.getElementById('phinfo').textContent='';
+  document.querySelectorAll('.dcell').forEach(c=>c.classList.remove('ph-cell'));
+  renderAllRolls();
+}
+
+/* ══════════════════════════════════════════════════
+   EXPORT
+══════════════════════════════════════════════════ */
+function openImport() {
+  document.getElementById('import-bg').style.display = 'flex';
+  document.getElementById('import-err').style.display = 'none';
+  document.getElementById('import-txt').value = '';
+}
+function closeImport() {
+  document.getElementById('import-bg').style.display = 'none';
+}
+
+function doImport() {
+  const src = document.getElementById('import-txt').value;
+  const errEl = document.getElementById('import-err');
+  errEl.style.display = 'none';
+
+  try {
+    // ── BPM ──
+    const bpmM = src.match(/const\s+BPM\s*=\s*(\d+)/);
+    if (bpmM) document.getElementById('bpm').value = bpmM[1];
+
+    // ── BARS ──
+    const barsM = src.match(/const\s+BARS\s*=\s*(\d+)/);
+    const newBars = barsM ? parseInt(barsM[1]) : BARS;
+
+    // ── DRUM DATA ──
+    // Match DRUM_DATA = [ ... ];  (multi-line)
+    const drumM = src.match(/const\s+DRUM_DATA\s*=\s*\[([\s\S]*?)\];/);
+    if (drumM) {
+      // Each row is wrapped in outer [...] containing bar arrays
+      // We flatten each row's bar arrays into a step array
+      const rowsRaw = drumM[1].trim();
+      // Split by top-level commas between rows (each row = [ [bar0], [bar1], ... ])
+      // Use a small parser
+      const rows = parseJSArrayOfArrays(rowsRaw);
+      const newDrum = rows.map(barArrays => {
+        // barArrays = array of 16-element arrays (one per bar)
+        const flat = [];
+        barArrays.forEach(bar => bar.forEach(v => flat.push(v ? 1 : 0)));
+        return flat;
+      });
+      // Apply to DRUM (pad/trim to newBars * 16)
+      const totalSteps = newBars * STEPS_PER_BAR;
+      DRUM.forEach((_, ri) => {
+        if (ri < newDrum.length) {
+          const src2 = newDrum[ri];
+          const row = src2.slice(0, totalSteps);
+          while (row.length < totalSteps) row.push(0);
+          DRUM[ri] = row;
+        }
+      });
+    }
+
+    // ── MELODY NOTES ──
+    // Match NOTES_BASS, NOTES_LEAD, NOTES_ARP
+    const trackMap = {BASS: 0, LEAD: 1, ARP: 2};
+    Object.entries(trackMap).forEach(([tname, ti]) => {
+      const nm = src.match(new RegExp(`const\\s+NOTES_${tname}\\s*=\\s*\\[([\\s\\S]*?)\\];`));
+      if (!nm) return;
+      const notesRaw = nm[1].trim();
+      // parse array of objects: {step:N, dur:N, freq:F, vol:F, soft:bool}
+      const notes = [];
+      const objRe = /\{([^}]+)\}/g;
+      let m;
+      while ((m = objRe.exec(notesRaw)) !== null) {
+        const obj = {};
+        m[1].split(',').forEach(pair => {
+          const [k, v] = pair.split(':').map(s => s.trim());
+          if (k && v !== undefined) obj[k] = v;
+        });
+        const step = parseInt(obj.step);
+        const dur  = parseInt(obj.dur);
+        const freq = parseFloat(obj.freq);
+        const vol  = parseFloat(obj.vol) || 0.7;
+        const soft = obj.soft === 'true';
+        if (!isNaN(step) && !isNaN(freq) && freq > 0) {
+          // find closest midi
+          let bestMidi = 60, bestDiff = Infinity;
+          for (let midi = 36; midi <= 84; midi++) {
+            const d = Math.abs(MIDI2FREQ[midi] - freq);
+            if (d < bestDiff) { bestDiff = d; bestMidi = midi; }
+          }
+          notes.push({
+            midi:  bestMidi,
+            start: step / STEPS_PER_BAR,
+            dur:   (dur || 1) / STEPS_PER_BAR,
+            vol, soft
+          });
+        }
+      }
+      TRACKS[ti].notes = notes;
+    });
+
+    // ── Apply bar count ──
+    if (newBars !== BARS) {
+      BARS = newBars;
+      document.getElementById('st-bars').textContent = BARS;
+    }
+
+    closeImport();
+    buildTrackUI();
+
+  } catch(e) {
+    errEl.textContent = 'Parse error: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+// Minimal JS array-of-arrays parser for drum data
+// Handles: [ // comment\n [row], [row], ... ]
+function parseJSArrayOfArrays(src) {
+  // strip comments
+  const clean = src.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rows = [];
+  let depth = 0, i = 0, rowStart = -1;
+  const chars = clean;
+  // We want top-level [...] groups
+  while (i < chars.length) {
+    if (chars[i] === '[') {
+      if (depth === 0) rowStart = i;
+      depth++;
+    } else if (chars[i] === ']') {
+      depth--;
+      if (depth === 0 && rowStart >= 0) {
+        // parse this row: it's an array of bar-arrays
+        const rowSrc = chars.slice(rowStart + 1, i);
+        const barArrays = parseBarArrays(rowSrc);
+        if (barArrays.length) rows.push(barArrays);
+        rowStart = -1;
+      }
+    }
+    i++;
+  }
+  return rows;
+}
+
+function parseBarArrays(src) {
+  // src is like: [1,0,0,...], [0,1,0,...]
+  const clean = src.replace(/\/\/[^\n]*/g, '');
+  const bars = [];
+  let depth = 0, i = 0, start = -1;
+  while (i < clean.length) {
+    if (clean[i] === '[') { if (depth === 0) start = i; depth++; }
+    else if (clean[i] === ']') {
+      depth--;
+      if (depth === 0 && start >= 0) {
+        const inner = clean.slice(start + 1, i);
+        const vals = inner.split(',').map(v => parseInt(v.trim())).filter(v => !isNaN(v));
+        if (vals.length) bars.push(vals);
+        start = -1;
+      }
+    }
+    i++;
+  }
+  return bars;
+}
+
+function openExport() {
+  buildExport();
+  document.getElementById('modal-bg').classList.add('open');
+}
+function closeModal() { document.getElementById('modal-bg').classList.remove('open'); }
+
+function noteRef(f) {
+  const closest = Object.entries(NOTES).reduce((best,[k,v])=>
+    Math.abs(v-f)<Math.abs(best[1]-f)?[k,v]:best, ['C4',261.63]
+  );
+  return `N.${closest[0]}`;
+}
+
+function buildExport() {
+  const title = document.getElementById('title-in').value || 'My Chiptune';
+  const bpm   = getBPM();
+  const BD    = `60/${bpm}*4`; // bar duration expression
+
+  let js = '';
+  const L = s => { js += s + '\n'; };
+
+  L(`/* =====================================================`);
+  L(`   STARF2GHT CHIPTUNE ENGINE — "${title}"`);
+  L(`   Pure Web Audio API. ${BARS} bars. BPM: ${bpm}`);
+  L(`   Generated by STARF2GHT MUSIC EDITOR`);
+  L(`   ===================================================== */`);
+  L(``);
+  L(`(function () {`);
+  L(`  let audioCtx, started = false, playing = false;`);
+  L(`  let masterGain, compressor, scheduledNodes = [];`);
+  L(``);
+  L(`  const BPM  = ${bpm};`);
+  L(`  const TICK = 60 / BPM / 4;  // 1/16th note duration in seconds`);
+  L(`  const BARS = ${BARS};`);
+  L(`  const STEPS_PER_BAR = 16;`);
+  L(``);
+
+  // Note table (only notes actually used)
+  const usedMidis = new Set();
+  TRACKS.forEach(tr => tr.notes.forEach(n => usedMidis.add(n.midi)));
+  if (usedMidis.size > 0) {
+    L(`  const N = {`);
+    usedMidis.forEach(m => {
+      const name = midiToName(m);
+      const freq = MIDI2FREQ[m];
+      L(`    ${name}: ${freq.toFixed(2)},`);
+    });
+    L(`  };`);
+    L(``);
+  }
+
+  // Drum patterns as 16-step arrays per bar
+  L(`  /* Drum patterns: [kick, snare, rim, hihat, openhat, clap] per step */`);
+  L(`  const DRUM_DATA = [`);
+  DRUM_ROWS.forEach((dr, ri) => {
+    const row = DRUM[ri].slice(0, BARS * STEPS_PER_BAR);
+    const chunks = [];
+    for (let b=0; b<BARS; b++) {
+      chunks.push(`[${row.slice(b*16,(b+1)*16).join(',')}]`);
+    }
+    L(`    // ${dr.name}`);
+    L(`    [${chunks.join(', ')}],`);
+  });
+  L(`  ];`);
+  L(``);
+
+  // Melody tracks as note arrays
+  TRACKS.forEach((tr, ti) => {
+    L(`  /* ${tr.name} notes: {step (0-based 16th), dur (16ths), freq} */`);
+    L(`  const NOTES_${tr.name} = [`);
+    const sorted = [...tr.notes].sort((a,b)=>a.start-b.start);
+    sorted.forEach(n => {
+      const step = Math.round(n.start * STEPS_PER_BAR);
+      const durSteps = Math.max(1, Math.round(n.dur * STEPS_PER_BAR));
+      const freq = MIDI2FREQ[n.midi];
+      L(`    {step:${step}, dur:${durSteps}, freq:${freq.toFixed(2)}, vol:${n.vol.toFixed(2)}, soft:${!!n.soft}},`);
+    });
+    L(`  ];`);
+    L(``);
+  });
+
+  // Engine
+  js += EXPORT_ENGINE;
+  document.getElementById('exp-code').textContent = js;
+}
+
+const EXPORT_ENGINE = `
+  /* ── Instrument synths ── */
+  function mkOsc(type,freq,vol,w,dur,det=0){
+    if(!freq)return; const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type=type; o.frequency.setValueAtTime(freq,w);
+    if(det)o.detune.setValueAtTime(det,w);
+    g.gain.setValueAtTime(0,w); g.gain.linearRampToValueAtTime(vol,w+.005);
+    g.gain.setValueAtTime(vol*.7,w+Math.min(dur*.3,.08)); g.gain.linearRampToValueAtTime(0,w+dur*.9);
+    o.connect(g);g.connect(masterGain);o.start(w);o.stop(w+dur+.01);scheduledNodes.push(o,g);
+  }
+  function mkNoise(w,dur,vol,bp,fq){
+    const len=Math.ceil(audioCtx.sampleRate*dur),buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+    const d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    const src=audioCtx.createBufferSource();src.buffer=buf;
+    const fl=audioCtx.createBiquadFilter();fl.type=bp?'bandpass':'highpass';fl.frequency.value=fq;fl.Q.value=.7;
+    const g=audioCtx.createGain();g.gain.setValueAtTime(vol,w);g.gain.exponentialRampToValueAtTime(.0001,w+dur);
+    src.connect(fl);fl.connect(g);g.connect(masterGain);src.start(w);src.stop(w+dur+.01);scheduledNodes.push(src,fl,g);
+  }
+  function mkPluck(freq,vol,w){
+    if(!freq)return; const dur=.35+(440/freq)*.25;
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type='triangle';o.frequency.setValueAtTime(freq,w);
+    g.gain.setValueAtTime(vol,w);g.gain.exponentialRampToValueAtTime(.0001,w+dur);
+    o.connect(g);g.connect(masterGain);o.start(w);o.stop(w+dur+.01);scheduledNodes.push(o,g);
+  }
+
+  function playDrumHit(row, w) {
+    if(row===0){const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.setValueAtTime(160,w);o.frequency.exponentialRampToValueAtTime(30,w+.1);g.gain.setValueAtTime(.9,w);g.gain.exponentialRampToValueAtTime(.001,w+.22);o.connect(g);g.connect(masterGain);o.start(w);o.stop(w+.24);mkNoise(w,.04,.25,true,100);scheduledNodes.push(o,g);}
+    else if(row===1){mkNoise(w,.13,.48,false,1800);const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='triangle';o.frequency.setValueAtTime(200,w);o.frequency.exponentialRampToValueAtTime(90,w+.07);g.gain.setValueAtTime(.28,w);g.gain.exponentialRampToValueAtTime(.001,w+.07);o.connect(g);g.connect(masterGain);o.start(w);o.stop(w+.08);scheduledNodes.push(o,g);}
+    else if(row===2){mkNoise(w,.03,.24,true,3200);}
+    else if(row===3){mkNoise(w,.036,.11,true,9800);}
+    else if(row===4){mkNoise(w,.18,.18,true,7000);}
+    else if(row===5){mkNoise(w,.05,.32,false,1400);mkNoise(w+.008,.04,.25,false,1600);}
+  }
+
+  /* ── Scheduler ── */
+  let nextTick=0, timerID=null, stepIdx=0;
+  let onEndCb=null;
+
+  function tick(when) {
+    const step = stepIdx % (BARS * STEPS_PER_BAR);
+    const bar  = Math.floor(step / STEPS_PER_BAR);
+
+    // Drums
+    DRUM_DATA.forEach((rowBars, ri) => {
+      if (rowBars[bar][step % STEPS_PER_BAR]) playDrumHit(ri, when);
+    });
+
+    // BASS
+    NOTES_BASS.forEach(n => {
+      if (n.step % (BARS*STEPS_PER_BAR) === step) {
+        const dur = n.dur * TICK;
+        if (n.soft) { mkOsc('sine', n.freq, n.vol*.15, when, dur*.88); }
+        else { mkOsc('triangle', n.freq, n.vol*.5, when, dur*.88); mkOsc('sine', n.freq*.5, n.vol*.4, when, dur*.88); }
+      }
+    });
+
+    // LEAD
+    NOTES_LEAD.forEach(n => {
+      if (n.step % (BARS*STEPS_PER_BAR) === step) {
+        const dur = n.dur * TICK;
+        if (n.soft) { mkOsc('sine', n.freq, n.vol*.15, when, dur*.88); }
+        else { mkOsc('sine', n.freq, n.vol*.22, when, dur*.88); mkOsc('square', n.freq, n.vol*.10, when, dur*.75, -12); mkOsc('sine', n.freq*2, n.vol*.05, when, dur*.65, 7); }
+      }
+    });
+
+    // ARP
+    NOTES_ARP.forEach(n => {
+      if (n.step % (BARS*STEPS_PER_BAR) === step) {
+        if (n.soft) mkOsc('sine', n.freq, n.vol*.15, when, TICK*.88);
+        else mkPluck(n.freq, n.vol*.15, when);
+      }
+    });
+
+    stepIdx++;
+    if (stepIdx >= BARS * STEPS_PER_BAR) {
+      stepIdx = 0;
+      if (typeof onEndCb === 'function') onEndCb();
+    }
+  }
+
+  function scheduler() {
+    if (!playing) return;
+    const now = audioCtx.currentTime;
+    while (nextTick < now + 0.14) { tick(nextTick); nextTick += TICK; }
+    timerID = setTimeout(scheduler, 25);
+  }
+
+  window.ChipTune = {
+    start() {
+      if (started) return; started = true;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain(); masterGain.gain.value = 0.75;
+      compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.value=-14; compressor.ratio.value=4;
+      masterGain.connect(compressor); compressor.connect(audioCtx.destination);
+      playing=true; nextTick=audioCtx.currentTime+.05; stepIdx=0; scheduler();
+    },
+    stop() {
+      playing=false; if(timerID) clearTimeout(timerID);
+      scheduledNodes.forEach(n=>{try{n.disconnect()}catch(e){}});
+      scheduledNodes=[];
+    },
+    reset() {
+      this.stop(); started=false; playing=false; stepIdx=0; nextTick=0;
+    },
+    onEnd(cb) { onEndCb=cb; },
+    setVolume(v) { if(masterGain) masterGain.gain.setTargetAtTime(v,audioCtx.currentTime,.05); },
+    isPlaying() { return playing; },
+  };
+})();
+`;
+
+function copyExp() {
+  navigator.clipboard.writeText(document.getElementById('exp-code').textContent)
+    .then(()=>{const b=document.querySelector('#modal-head .btn.gold');const t=b.textContent;b.textContent='✓ COPIED';setTimeout(()=>b.textContent=t,1400);});
+}
+function dlExp() {
+  const name=(document.getElementById('title-in').value||'my_song').toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,'');
+  const blob=new Blob([document.getElementById('exp-code').textContent],{type:'text/javascript'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`music_${name}.js`;a.click();
+}
+
+/* ══════════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════════ */
+document.addEventListener('mouseup', () => { drawing = null; });
+document.getElementById('st-bars').textContent = BARS;
+buildTrackUI();
+</script>
+</body>
+</html>
