@@ -173,6 +173,8 @@ pre#exp-code {
   overflow:auto; white-space:pre; tab-size:2; line-height:1.55;
   max-height:calc(88vh - 120px);
 }
+.btn.sel-on { border-color:var(--yellow); color:var(--yellow); background:rgba(255,204,0,.08); }
+#sel-info { color:var(--yellow); font-size:10px; letter-spacing:.05em; }
 </style>
 </head>
 <body>
@@ -195,6 +197,13 @@ pre#exp-code {
   <input id="title-in" type="text" value="My Chiptune" placeholder="Song title…">
   <button class="btn gold" onclick="openExport()">EXPORT JS ↓</button>
   <button class="btn" onclick="openImport()">IMPORT JS ↑</button>
+  <button class="btn" onclick="openMidiImport()">IMPORT MIDI ↑</button>
+  <div class="vsep"></div>
+  <button class="btn" id="btnSel" onclick="toggleSelMode()" title="Hold Shift to select">✂ SELECT</button>
+  <button class="btn" id="btnCopy" onclick="doCopy()" title="Ctrl+C">COPY</button>
+  <button class="btn" id="btnPaste" onclick="doPaste()" title="Ctrl+V">PASTE</button>
+  <button class="btn red" id="btnDelSel" onclick="doDeleteSel()" title="Delete">DEL SEL</button>
+  <div id="sel-info"></div>
 </div>
 
 <div id="app">
@@ -211,7 +220,7 @@ pre#exp-code {
   <div id="status">
     <div>TRACKS: <span id="st-tracks">0</span></div>
     <div>BARS: <span id="st-bars">8</span></div>
-    <div style="color:var(--dim)">L-CLICK: normal &nbsp;·&nbsp; R-CLICK: <span style="color:var(--dim2)">soft ~sine</span> &nbsp;·&nbsp; CLICK NOTE: delete</div>
+    <div style="color:var(--dim)">L-CLICK: draw &nbsp;·&nbsp; R-CLICK: <span style="color:var(--dim2)">soft</span> &nbsp;·&nbsp; SHIFT+DRAG: select &nbsp;·&nbsp; CLICK NOTE: delete</div>
     <div id="phinfo"></div>
   </div>
 </div>
@@ -499,6 +508,14 @@ function renderRoll(ti) {
       ctx.globalAlpha = 1;
     }
 
+    // selected note highlight
+    const isSelected = sel && note.start >= sel.startBar && note.start < sel.endBar;
+    if (isSelected && !tr.muted) {
+      ctx.strokeStyle = '#ffcc00';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 1.5, y + 0.5, nw - 1, nh - 1);
+    }
+
     // note name if wide enough
     if (nw > 16) {
       ctx.fillStyle = isSoft ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.7)';
@@ -516,27 +533,141 @@ function renderRoll(ti) {
     ctx.beginPath(); ctx.moveTo(phx, 0); ctx.lineTo(phx, H); ctx.stroke();
     ctx.setLineDash([]);
   }
+
+  // selection overlay
+  drawSelection(ctx, W, H);
 }
 
 function renderAllRolls() {
   TRACKS.forEach((_, ti) => renderRoll(ti));
+  if (isPlaying) buildStepMap();
+}
+
+// Lightweight version for animation loop - skips when tab hidden
+function renderAllRollsAnim() {
+  if (document.visibilityState === 'hidden') return;
+  TRACKS.forEach((_, ti) => renderRoll(ti));
+}
+
+/* ══════════════════════════════════════════════════
+   SELECTION & CLIPBOARD
+   sel = {startBar, endBar} | null   (bar units, startBar < endBar)
+   clipboard = [{ti, notes:[{midi,start,dur,vol,soft}…]}]
+   selMode: true = shift is locked on (toolbar button)
+══════════════════════════════════════════════════ */
+let sel      = null;   // current selection range in bars
+let selDrag  = null;   // {startBar} while dragging selection
+let clipboard = null;  // copied notes
+let selMode  = false;  // toolbar toggle
+
+function toggleSelMode() {
+  selMode = !selMode;
+  document.getElementById('btnSel').classList.toggle('sel-on', selMode);
+}
+
+function isSelecting(e) {
+  return selMode || e.shiftKey;
+}
+
+function updateSelInfo() {
+  const el = document.getElementById('sel-info');
+  if (!sel) { el.textContent = ''; return; }
+  const bars = (sel.endBar - sel.startBar).toFixed(2);
+  el.textContent = `SEL: bar ${sel.startBar.toFixed(2)}-${sel.endBar.toFixed(2)} (${bars}b)`;
+}
+
+// Draw selection overlay onto a roll canvas
+function drawSelection(ctx, W, H) {
+  if (!sel) return;
+  const x1 = sel.startBar * BAR_W;
+  const x2 = sel.endBar   * BAR_W;
+  // tinted band
+  ctx.fillStyle = 'rgba(255,204,0,.07)';
+  ctx.fillRect(x1, 0, x2 - x1, H);
+  // left/right borders
+  ctx.strokeStyle = 'rgba(255,204,0,.6)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x1, 0); ctx.lineTo(x1, H); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x2, 0); ctx.lineTo(x2, H); ctx.stroke();
+}
+
+// Patch renderRoll to call drawSelection after playhead
+const _origRenderRoll = renderRoll;
+// (We'll hook it inline in the existing renderRoll function body instead — see below)
+
+function doCopy() {
+  if (!sel) return;
+  clipboard = TRACKS.map((tr, ti) => ({
+    ti,
+    notes: tr.notes
+      .filter(n => n.start >= sel.startBar && n.start < sel.endBar)
+      .map(n => ({...n, start: n.start - sel.startBar})) // make relative
+  }));
+  const count = clipboard.reduce((s, t) => s + t.notes.length, 0);
+  flashBtn('btnCopy', `COPIED (${count})`);
+}
+
+function doPaste() {
+  if (!clipboard) return;
+  // paste at selection start if exists, else at bar 0
+  const offset = sel ? sel.startBar : 0;
+  clipboard.forEach(({ti, notes}) => {
+    notes.forEach(n => {
+      const placed = {...n, start: n.start + offset};
+      if (placed.start < BARS) TRACKS[ti].notes.push(placed);
+    });
+  });
+  renderAllRolls();
+  flashBtn('btnPaste', 'PASTED');
+}
+
+function doDeleteSel() {
+  if (!sel) return;
+  TRACKS.forEach(tr => {
+    tr.notes = tr.notes.filter(n => !(n.start >= sel.startBar && n.start < sel.endBar));
+  });
+  // also clear drums in range
+  const s0 = Math.round(sel.startBar * STEPS_PER_BAR);
+  const s1 = Math.round(sel.endBar   * STEPS_PER_BAR);
+  DRUM.forEach(row => { for (let i = s0; i < s1 && i < row.length; i++) row[i] = 0; });
+  sel = null; updateSelInfo();
+  renderAllRolls(); buildDrumUI();
+}
+
+function flashBtn(id, msg) {
+  const b = document.getElementById(id);
+  const orig = b.textContent;
+  b.textContent = msg;
+  setTimeout(() => b.textContent = orig, 1200);
 }
 
 /* ══════════════════════════════════════════════════
    ROLL INTERACTION
    Left-click  → normal note (full instrument voice)
    Right-click → soft note  (quiet sine only), shown dashed
+   Shift+drag  → selection rectangle (all tracks)
    Click existing note → delete it
 ══════════════════════════════════════════════════ */
-let drawing = null; // {ti, note} while mouse held
+let drawing = null; // {ti, note, lastMidi} while drawing a note
 
 function bindRollEvents(cv, ti) {
   function onDown(e) {
     if (e.button !== 0 && e.button !== 2) return;
     e.preventDefault();
-    const {midi, start} = hitTest(cv, ti, e);
+
     const barX = e.offsetX / BAR_W;
-    // delete existing note under cursor regardless of which button
+
+    // ── SELECTION MODE ──
+    if (isSelecting(e) && e.button === 0) {
+      const snapped = Math.floor(barX * STEPS_PER_BAR) / STEPS_PER_BAR;
+      selDrag = {startBar: snapped};
+      sel = {startBar: snapped, endBar: snapped + 1/STEPS_PER_BAR};
+      updateSelInfo(); renderAllRolls(); return;
+    }
+
+    const {midi, start} = hitTest(cv, ti, e);
+
+    // ── DELETE existing note ──
     const existing = TRACKS[ti].notes.findIndex(n =>
       n.midi === midi && barX >= n.start && barX < n.start + n.dur
     );
@@ -544,11 +675,14 @@ function bindRollEvents(cv, ti) {
       TRACKS[ti].notes.splice(existing, 1);
       renderRoll(ti); return;
     }
+
+    // ── DRAW new note ──
     const soft = e.button === 2;
     const snapped = Math.floor(start * STEPS_PER_BAR) / STEPS_PER_BAR;
     const note = {midi, start: snapped, dur: 1/STEPS_PER_BAR, vol: soft ? 0.45 : 0.7, soft};
     TRACKS[ti].notes.push(note);
-    drawing = {ti, note};
+    drawing = {ti, note, lastMidi: midi};
+    previewTrackNote(ti, midi, soft);
     renderRoll(ti);
   }
 
@@ -556,16 +690,37 @@ function bindRollEvents(cv, ti) {
   cv.addEventListener('contextmenu', e => e.preventDefault());
 
   cv.addEventListener('mousemove', e => {
+    // ── SELECTION DRAG ──
+    if (selDrag) {
+      const barX = e.offsetX / BAR_W;
+      const snapped = Math.ceil(barX * STEPS_PER_BAR) / STEPS_PER_BAR;
+      sel = {
+        startBar: Math.min(selDrag.startBar, snapped),
+        endBar:   Math.max(selDrag.startBar, snapped),
+      };
+      if (sel.endBar <= sel.startBar) sel.endBar = sel.startBar + 1/STEPS_PER_BAR;
+      sel.startBar = Math.max(0, sel.startBar);
+      sel.endBar   = Math.min(BARS, sel.endBar);
+      updateSelInfo(); renderAllRolls(); return;
+    }
+
+    // ── NOTE DRAW DRAG ──
     if (!drawing || drawing.ti !== ti) return;
     const rawEnd = e.offsetX / BAR_W;
     const snappedEnd = Math.ceil(rawEnd * STEPS_PER_BAR) / STEPS_PER_BAR;
     const minDur = 1/STEPS_PER_BAR;
     drawing.note.dur = Math.max(minDur, snappedEnd - drawing.note.start);
+    // retrigger preview on row change
+    const {midi: hoverMidi} = hitTest(cv, ti, e);
+    if (hoverMidi !== drawing.lastMidi) {
+      drawing.lastMidi = hoverMidi;
+      previewTrackNote(ti, hoverMidi, drawing.note.soft);
+    }
     renderRoll(ti);
   });
 
-  cv.addEventListener('mouseup', () => { drawing = null; });
-  cv.addEventListener('mouseleave', () => { drawing = null; });
+  cv.addEventListener('mouseup', () => { drawing = null; selDrag = null; });
+  cv.addEventListener('mouseleave', () => { if (!selDrag) drawing = null; });
 }
 
 function hitTest(cv, ti, e) {
@@ -584,6 +739,7 @@ function buildDrumUI() {
   inner.innerHTML = '';
   left.innerHTML  = '';
   inner.style.width = (BARS * STEPS_PER_BAR * CELL_W) + 'px';
+  drumCellCache = {};
 
   DRUM_ROWS.forEach((dr, ri) => {
     // label in fixed left panel
@@ -614,6 +770,7 @@ function buildDrumUI() {
         e.preventDefault();
         toggleDrum(ri, s);
       });
+      drumCellCache[`${ri}-${s}`] = cell;
       row.appendChild(cell);
     }
     inner.appendChild(row);
@@ -628,7 +785,7 @@ function buildDrumUI() {
 
 function toggleDrum(ri, s) {
   DRUM[ri][s] ^= 1;
-  const cell = document.getElementById(`dc-${ri}-${s}`);
+  const cell = drumCellCache[`${ri}-${s}`];
   if (!cell) return;
   const dr = DRUM_ROWS[ri];
   if (DRUM[ri][s]) {
@@ -684,7 +841,7 @@ let isPlaying=false, schedT=null;
 let playPos=0; // in bars (float)
 let lastTime=0; // audioCtx time when playPos was set
 let sNodes=[];
-const LAHEAD=0.15, SCHED_MS=25;
+const LAHEAD=2.0, SCHED_MS=200; // large lookahead survives tab-switch throttling
 
 function getCtx() {
   if (!actx) {
@@ -778,7 +935,7 @@ function playMelody(ti, freq, vol, w, dur, soft) {
   if (!freq) return;
   if (soft) {
     // soft variant: quiet sine only, regardless of track
-    mkOsc('sine', freq, vol * 0.3, w, dur * 0.88);
+    mkOsc('sine', freq, vol * 0.15, w, dur * 0.88);
     return;
   }
   if (ti === 0) { // bass: triangle + sub
@@ -797,41 +954,72 @@ function playMelody(ti, freq, vol, w, dur, soft) {
 
 // note preview on key click
 function previewNote(freq) {
+  // piano key click — generic sine
   getCtx(); if(actx.state==='suspended') actx.resume();
-  const o=actx.createOscillator(),g=actx.createGain();
-  o.type='sine'; o.frequency.value=freq;
-  g.gain.setValueAtTime(.18,actx.currentTime);
-  g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+.5);
-  o.connect(g); g.connect(mg); o.start(); o.stop(actx.currentTime+.52);
+  const w=actx.currentTime;
+  mkOsc('sine', freq, .18, w, .5);
+}
+
+function previewTrackNote(ti, midi, soft) {
+  getCtx(); if(actx.state==='suspended') actx.resume();
+  const freq = MIDI2FREQ[midi];
+  const w    = actx.currentTime;
+  const dur  = 0.35; // short preview duration
+  if (soft) {
+    mkOsc('sine', freq, .15, w, dur);
+  } else if (ti === 0) { // bass
+    mkOsc('triangle', freq, .5,  w, dur);
+    mkOsc('sine',     freq*.5, .4, w, dur);
+  } else if (ti === 1) { // lead
+    mkOsc('sine',   freq,   .22, w, dur);
+    mkOsc('square', freq,   .10, w, dur, -12);
+    mkOsc('sine',   freq*2, .05, w, dur,  7);
+  } else if (ti === 2) { // arp — pluck
+    mkPluck(freq, .15, w);
+  } else {
+    mkOsc('sine', freq, .2, w, dur);
+  }
 }
 
 /* ══════════════════════════════════════════════════
-   SCHEDULER — lookahead pattern
+   SCHEDULER — lookup-table approach
+   Build stepMap once at play start: stepMap[s] = [{ti,note}]
+   Index directly — zero float comparison at runtime
 ══════════════════════════════════════════════════ */
 let nextStepTime = 0;
-let nextStep = 0; // absolute step index
+let nextStep = 0;
+let stepMap = []; // stepMap[loopStep] = [{ti, note}]
+
+function buildStepMap() {
+  const total = BARS * STEPS_PER_BAR;
+  stepMap = Array.from({length: total}, () => []);
+  TRACKS.forEach((tr, ti) => {
+    tr.notes.forEach(note => {
+      // note.start is in bars — convert to nearest step, wrap within song
+      const s = Math.round(note.start * STEPS_PER_BAR);
+      const loopS = ((s % total) + total) % total;
+      stepMap[loopS].push({ti, note});
+    });
+  });
+}
 
 function scheduleStep(step, when) {
+  const loopStep = step % (BARS * STEPS_PER_BAR);
   const BD = barDur();
-  const SD = stepDur();
-  const barPos = step / STEPS_PER_BAR; // bar position of this step
 
   // drums
   DRUM_ROWS.forEach((_, ri) => {
-    if (DRUM[ri][step % (BARS*STEPS_PER_BAR)]) playDrum(ri, when);
+    if (DRUM[ri][loopStep]) playDrum(ri, when);
   });
 
-  // melody: fire notes that start at this step
-  TRACKS.forEach((tr, ti) => {
-    if (tr.muted) return;
-    tr.notes.forEach(note => {
-      const noteStep = Math.round(note.start * STEPS_PER_BAR) % (BARS * STEPS_PER_BAR);
-      if (noteStep === step % (BARS * STEPS_PER_BAR)) {
-        const dur = note.dur * BD;
-        playMelody(ti, MIDI2FREQ[note.midi], note.vol, when, dur, note.soft);
-      }
+  // melody — direct lookup, no per-note float math
+  const entries = stepMap[loopStep];
+  if (entries) {
+    entries.forEach(({ti, note}) => {
+      if (TRACKS[ti].muted) return;
+      playMelody(ti, MIDI2FREQ[note.midi], note.vol, when, note.dur * BD, note.soft);
     });
-  });
+  }
 }
 
 function sched() {
@@ -846,25 +1034,41 @@ function sched() {
   schedT = setTimeout(sched, SCHED_MS);
 }
 
+// Visibility: flush immediately when tab becomes visible again
+document.addEventListener('visibilitychange', () => {
+  if (!isPlaying) return;
+  if (document.visibilityState === 'visible') {
+    if (schedT) clearTimeout(schedT);
+    sched();
+  }
+});
+
 let animFrame = null;
 function animLoop() {
   if (!isPlaying) return;
-  // calc current playPos from audio time
   const elapsed = actx.currentTime - lastTime;
   const curStep = (Math.floor(elapsed / stepDur()) + startStep) % (BARS * STEPS_PER_BAR);
   playPos = curStep / STEPS_PER_BAR;
-  renderAllRolls();
-  updateDrumPH(curStep % (BARS * STEPS_PER_BAR));
-  document.getElementById('phinfo').textContent =
-    `▶ BAR ${Math.floor(playPos)+1}  BEAT ${Math.floor((playPos%1)*4)+1}`;
+  if (document.visibilityState !== 'hidden') {
+    renderAllRollsAnim();
+    updateDrumPH(curStep % (BARS * STEPS_PER_BAR));
+    document.getElementById('phinfo').textContent =
+      `▶ BAR ${Math.floor(playPos)+1}  BEAT ${Math.floor((playPos%1)*4)+1}`;
+  }
   animFrame = requestAnimationFrame(animLoop);
 }
 let startStep = 0;
 
+let drumCellCache = {}; // "ri-step" → element, rebuilt in buildDrumUI
+
 function updateDrumPH(step) {
-  document.querySelectorAll('.dcell').forEach(c => c.classList.remove('ph-cell'));
+  // clear previous column
   DRUM_ROWS.forEach((_, ri) => {
-    const c = document.getElementById(`dc-${ri}-${step}`);
+    const prev = drumCellCache[`${ri}-${(step - 1 + BARS * STEPS_PER_BAR) % (BARS * STEPS_PER_BAR)}`];
+    if (prev) prev.classList.remove('ph-cell');
+  });
+  DRUM_ROWS.forEach((_, ri) => {
+    const c = drumCellCache[`${ri}-${step}`];
     if (c) c.classList.add('ph-cell');
   });
 }
@@ -873,6 +1077,7 @@ function tPlay() {
   if (isPlaying) { tStop(); return; }
   getCtx(); if(actx.state==='suspended') actx.resume();
   isPlaying = true;
+  buildStepMap();
   nextStepTime = actx.currentTime + .05;
   nextStep = 0; startStep = 0; lastTime = actx.currentTime + .05;
   document.getElementById('btnPlay').textContent = '⏸ PAUSE';
@@ -1264,9 +1469,311 @@ function dlExp() {
 /* ══════════════════════════════════════════════════
    INIT
 ══════════════════════════════════════════════════ */
-document.addEventListener('mouseup', () => { drawing = null; });
+document.addEventListener('mouseup', () => { drawing = null; selDrag = null; });
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key === 'c') { e.preventDefault(); doCopy(); }
+    if (e.key === 'v') { e.preventDefault(); doPaste(); }
+    if (e.key === 'd') { e.preventDefault(); doDeleteSel(); }
+    if (e.key === 'a') {
+      e.preventDefault();
+      sel = {startBar: 0, endBar: BARS};
+      updateSelInfo(); renderAllRolls();
+    }
+  }
+  if (e.key === 'Escape') {
+    sel = null; selDrag = null; updateSelInfo(); renderAllRolls();
+  }
+});
 document.getElementById('st-bars').textContent = BARS;
 buildTrackUI();
+</script>
+<!-- MIDI IMPORT MODAL -->
+<div id="midi-bg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:102;align-items:center;justify-content:center;" onclick="if(event.target===this)closeMidiImport()">
+  <div style="background:var(--bg2);border:1px solid var(--line2);width:min(560px,96vw);display:flex;flex-direction:column;">
+    <div style="display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);gap:10px;flex-shrink:0">
+      <h2 style="font-family:'Orbitron',monospace;font-size:11px;letter-spacing:.15em;color:var(--green);flex:1">IMPORT MIDI</h2>
+      <button class="btn red" onclick="closeMidiImport()">✕</button>
+    </div>
+    <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+      <div style="font-size:10px;color:var(--dim2);line-height:1.7">
+        Drop a <b style="color:var(--text)">.mid</b> file or click to browse.<br>
+        Tracks are mapped: <b style="color:var(--blue)">lowest channel → BASS</b>,
+        <b style="color:var(--green)">next → LEAD</b>, <b style="color:var(--purple)">next → ARP</b>.<br>
+        <b style="color:var(--orange)">Channel 10</b> (drums) → drum grid. BPM and length auto-detected.
+      </div>
+      <div id="midi-drop" style="border:2px dashed var(--line2);padding:28px;text-align:center;font-size:11px;color:var(--dim2);cursor:pointer;transition:.15s;"
+           onclick="document.getElementById('midi-file').click()"
+           ondragover="event.preventDefault();this.style.borderColor='var(--green)'"
+           ondragleave="this.style.borderColor='var(--line2)'"
+           ondrop="event.preventDefault();this.style.borderColor='var(--line2)';handleMidiFile(event.dataTransfer.files[0])">
+        DROP .MID FILE HERE or CLICK TO BROWSE
+      </div>
+      <input id="midi-file" type="file" accept=".mid,.midi" style="display:none" onchange="handleMidiFile(this.files[0])">
+
+      <!-- channel mapping UI (shown after parse) -->
+      <div id="midi-map" style="display:none;flex-direction:column;gap:6px;">
+        <div style="font-size:10px;color:var(--dim2)">CHANNEL MAPPING — assign each MIDI track to an editor track (or skip):</div>
+        <div id="midi-map-rows"></div>
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <button class="btn" onclick="doMidiImport()">LOAD INTO EDITOR</button>
+          <button class="btn red" onclick="closeMidiImport()">CANCEL</button>
+        </div>
+      </div>
+      <div id="midi-err" style="font-size:10px;color:var(--pink);display:none"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════
+   MIDI PARSER — pure JS, no libraries
+══════════════════════════════════════════════════ */
+
+let midiParsed = null; // holds parsed result for mapping step
+
+function openMidiImport() {
+  document.getElementById('midi-bg').style.display = 'flex';
+  document.getElementById('midi-err').style.display = 'none';
+  document.getElementById('midi-map').style.display = 'none';
+  document.getElementById('midi-file').value = '';
+  midiParsed = null;
+}
+function closeMidiImport() {
+  document.getElementById('midi-bg').style.display = 'none';
+}
+
+function handleMidiFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      midiParsed = parseMidi(new Uint8Array(e.target.result));
+      showMidiMap();
+    } catch(err) {
+      const el = document.getElementById('midi-err');
+      el.textContent = 'Parse error: ' + err.message;
+      el.style.display = 'block';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── MIDI binary parser ────────────────────────────
+function parseMidi(bytes) {
+  let pos = 0;
+
+  function readU8()  { return bytes[pos++]; }
+  function readU16() { return (readU8()<<8)|readU8(); }
+  function readU32() { return (readU16()<<16)|readU16(); }
+  function readVLQ() {
+    let v=0, b;
+    do { b=readU8(); v=(v<<7)|(b&0x7f); } while(b&0x80);
+    return v;
+  }
+  function readStr(n) {
+    let s=''; for(let i=0;i<n;i++) s+=String.fromCharCode(readU8()); return s;
+  }
+
+  // Header chunk
+  const hdr = readStr(4);
+  if (hdr !== 'MThd') throw new Error('Not a MIDI file');
+  const hLen  = readU32();
+  const fmt   = readU16();
+  const nTrks = readU16();
+  const tpqn  = readU16(); // ticks per quarter note
+
+  let tempoUs = 500000; // default 120 BPM
+
+  const tracks = [];
+
+  for (let t = 0; t < nTrks; t++) {
+    const id   = readStr(4);
+    const tLen = readU32();
+    const end  = pos + tLen;
+
+    const events = [];
+    let tick = 0;
+    let lastStatus = 0;
+
+    while (pos < end) {
+      const dt = readVLQ();
+      tick += dt;
+
+      let status = bytes[pos];
+      if (status & 0x80) { pos++; lastStatus = status; }
+      else { status = lastStatus; } // running status
+
+      const type    = (status >> 4) & 0xf;
+      const channel = status & 0xf;
+
+      if (type === 0xf) { // meta / sysex
+        if (status === 0xff) {
+          const meta = readU8();
+          const mLen = readVLQ();
+          if (meta === 0x51 && mLen === 3) { // set tempo
+            tempoUs = (readU8()<<16)|(readU8()<<8)|readU8();
+          } else { pos += mLen; }
+        } else if (status === 0xf0 || status === 0xf7) {
+          const sLen = readVLQ(); pos += sLen;
+        } else { pos++; }
+      } else if (type === 0x9) { // note on
+        const note = readU8(), vel = readU8();
+        events.push({tick, type: vel>0?'on':'off', channel, note, vel});
+      } else if (type === 0x8) { // note off
+        const note = readU8(); readU8();
+        events.push({tick, type:'off', channel, note});
+      } else if (type === 0xa) { readU8(); readU8(); } // aftertouch
+      else if (type === 0xb) { readU8(); readU8(); } // CC
+      else if (type === 0xc) { readU8(); }           // program change
+      else if (type === 0xd) { readU8(); }           // channel pressure
+      else if (type === 0xe) { readU8(); readU8(); } // pitch bend
+      else { /* unknown, skip 1 */ pos++; }
+    }
+    pos = end;
+    if (events.length) tracks.push({events, name:'Track '+(t+1)});
+  }
+
+  // ── Convert to note list ──────────────────────
+  const bpm = Math.round(60000000 / tempoUs);
+
+  // Collect notes per channel across all tracks
+  const channels = {}; // ch → [{note, startTick, endTick}]
+
+  tracks.forEach(tr => {
+    const active = {}; // note+ch key → startTick
+    tr.events.forEach(ev => {
+      const key = ev.channel + '_' + ev.note;
+      if (ev.type === 'on') {
+        active[key] = ev.tick;
+      } else if (ev.type === 'off' && active[key] !== undefined) {
+        const ch = ev.channel;
+        if (!channels[ch]) channels[ch] = [];
+        channels[ch].push({note: ev.note, startTick: active[key], endTick: ev.tick});
+        delete active[key];
+      }
+    });
+    // close any hanging notes
+    Object.entries(active).forEach(([key, startTick]) => {
+      const [ch, note] = key.split('_').map(Number);
+      if (!channels[ch]) channels[ch] = [];
+      channels[ch].push({note, startTick, endTick: startTick + tpqn});
+    });
+  });
+
+  // total length in bars
+  let maxTick = 0;
+  Object.values(channels).forEach(notes => notes.forEach(n => { if(n.endTick>maxTick) maxTick=n.endTick; }));
+  const totalBars = Math.max(4, Math.ceil(maxTick / tpqn / 4));
+
+  return {bpm, tpqn, channels, totalBars};
+}
+
+// ── Show mapping UI ───────────────────────────────
+function showMidiMap() {
+  const {channels, bpm, totalBars} = midiParsed;
+  const chNums = Object.keys(channels).map(Number).sort((a,b)=>a-b);
+
+  const rows = document.getElementById('midi-map-rows');
+  rows.innerHTML = '';
+
+  const trackOpts = `<option value="">-- skip --</option>
+    <option value="0">BASS</option>
+    <option value="1">LEAD</option>
+    <option value="2">ARP</option>
+    <option value="drum">DRUMS</option>`;
+
+  chNums.forEach(ch => {
+    const notes = channels[ch];
+    const isDrum = ch === 9; // channel 10 = index 9
+    const def = isDrum ? 'drum' : ch===0?'0':ch===1?'1':ch===2?'2':'';
+    const row = document.createElement('div');
+    row.style.cssText='display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);font-size:10px;';
+    row.innerHTML = `
+      <span style="min-width:72px;color:var(--dim2)">Ch ${ch+1}${isDrum?' [DRUMS]':''}</span>
+      <span style="min-width:60px;color:var(--text)">${notes.length} notes</span>
+      <select id="midi-ch-${ch}" style="background:var(--bg);border:1px solid var(--line2);color:var(--green);font-family:'Share Tech Mono',monospace;font-size:10px;padding:3px 5px;">
+        ${trackOpts}
+      </select>`;
+    rows.appendChild(row);
+    const sel2 = row.querySelector('select');
+    sel2.value = def;
+  });
+
+  const mapEl = document.getElementById('midi-map');
+  mapEl.style.display = 'flex';
+
+  document.getElementById('midi-drop').textContent =
+    `LOADED — BPM: ${bpm}, ${totalBars} bars, ${Object.keys(channels).length} channel(s)`;
+}
+
+// ── Apply import ──────────────────────────────────
+function doMidiImport() {
+  const {bpm, tpqn, channels, totalBars} = midiParsed;
+  const chNums = Object.keys(channels).map(Number);
+
+  // Update BPM + bars
+  document.getElementById('bpm').value = bpm;
+  if (totalBars !== BARS) {
+    BARS = totalBars;
+    const totalSteps = BARS * STEPS_PER_BAR;
+    DRUM = DRUM.map(row => {
+      const r = row.slice(0, totalSteps);
+      while (r.length < totalSteps) r.push(0);
+      return r;
+    });
+    document.getElementById('st-bars').textContent = BARS;
+  }
+
+  // Clear existing content
+  TRACKS.forEach(tr => tr.notes = []);
+  DRUM = DRUM.map(() => Array(BARS * STEPS_PER_BAR).fill(0));
+
+  const ticksPerBar  = tpqn * 4;
+  const ticksPerStep = ticksPerBar / STEPS_PER_BAR;
+
+  // Drum pitch → row mapping
+  const DRUM_MAP = {
+    36:0, 35:0,          // kick
+    38:1, 40:1,          // snare
+    37:2, 39:2,          // rim/clap → rim row
+    42:3, 44:3, 54:3,    // hihat closed
+    46:4, 55:4,          // hihat open
+    49:5, 57:5, 51:5,    // crash/ride → clap row
+  };
+
+  chNums.forEach(ch => {
+    const sel2 = document.getElementById(`midi-ch-${ch}`);
+    const dest = sel2 ? sel2.value : '';
+    if (!dest) return;
+
+    const notes = channels[ch];
+
+    if (dest === 'drum') {
+      notes.forEach(({note, startTick}) => {
+        const row = DRUM_MAP[note];
+        if (row === undefined) return;
+        const step = Math.round(startTick / ticksPerStep);
+        if (step >= 0 && step < BARS * STEPS_PER_BAR) DRUM[row][step] = 1;
+      });
+    } else {
+      const ti = parseInt(dest);
+      if (isNaN(ti) || !TRACKS[ti]) return;
+      const converted = notes.map(({note, startTick, endTick}) => {
+        // clamp midi note to 36–84 (our roll range)
+        let midi = Math.max(36, Math.min(84, note));
+        const start = startTick / ticksPerBar;
+        const dur   = Math.max(1/STEPS_PER_BAR, (endTick - startTick) / ticksPerBar);
+        return {midi, start, dur, vol: 0.7, soft: false};
+      }).filter(n => n.start < BARS);
+      TRACKS[ti].notes = converted;
+    }
+  });
+
+  closeMidiImport();
+  buildTrackUI();
+}
 </script>
 </body>
 </html>
