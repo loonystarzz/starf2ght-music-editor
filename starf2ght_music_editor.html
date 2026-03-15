@@ -935,7 +935,7 @@ function playMelody(ti, freq, vol, w, dur, soft) {
   if (!freq) return;
   if (soft) {
     // soft variant: quiet sine only, regardless of track
-    mkOsc('sine', freq, vol * 0.15, w, dur * 0.88);
+    mkOsc('sine', freq, vol * 0.225, w, dur * 0.88);
     return;
   }
   if (ti === 0) { // bass: triangle + sub
@@ -966,7 +966,7 @@ function previewTrackNote(ti, midi, soft) {
   const w    = actx.currentTime;
   const dur  = 0.35; // short preview duration
   if (soft) {
-    mkOsc('sine', freq, .15, w, dur);
+    mkOsc('sine', freq, .225, w, dur);
   } else if (ti === 0) { // bass
     mkOsc('triangle', freq, .5,  w, dur);
     mkOsc('sine',     freq*.5, .4, w, dur);
